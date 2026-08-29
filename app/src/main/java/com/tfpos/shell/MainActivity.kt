@@ -5,6 +5,8 @@ import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
 import android.content.pm.PackageManager
+import android.graphics.Rect
+import android.os.Build
 import android.os.Bundle
 import android.os.Message
 import android.print.PrintAttributes
@@ -67,6 +69,19 @@ class MainActivity : AppCompatActivity() {
             // แต่ไปโหลดทับ WebView หลักแทน — หน้าสั่งอาหารหายทั้งจอ กลับไม่ได้จนต้องลบแอปทิ้ง
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
+        }
+
+        // กันปัดขอบล่างสุด (ซ้าย/ขวา/ขึ้น) ไม่ให้ Android ตีความเป็น system gesture
+        // (สลับ app ล่าสุด / กลับหน้า home) ระหว่างพนักงานกดปุ่มเมนูแถวล่างจอ
+        // ปัดจากจุดที่สูงกว่าโซนนี้ยังใช้ gesture ปกติได้อยู่
+        webView.addOnLayoutChangeListener { v, left, top, right, bottom, _, _, _, _ ->
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val exclusionHeight = (48 * resources.displayMetrics.density).toInt()
+                val height = bottom - top
+                v.systemGestureExclusionRects = listOf(
+                    Rect(0, (height - exclusionHeight).coerceAtLeast(0), right - left, height)
+                )
+            }
         }
 
         // Keep navigation inside the app.
