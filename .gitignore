@@ -7,3 +7,8 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# signing keystore — ห้าม commit เด็ดขาด
+*.jks
+*.keystore
+keystore.properties
