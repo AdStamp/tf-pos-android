@@ -1,0 +1,15 @@
+{
+  "name": "tfpos-print-station",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ใช้ Raspberry Pi แทนแท็บเล็ต APK เป็นตัวกลางส่งงานพิมพ์ไปเครื่องพิมพ์ครัว/บาร์/ใบเสร็จ",
+  "main": "print-station.js",
+  "scripts": {
+    "start": "node print-station.js",
+    "setup": "node print-station.js setup"
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "puppeteer-core": "^23.11.1"
+  }
+}
