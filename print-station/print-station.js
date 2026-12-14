@@ -28,6 +28,10 @@ const CONNECT_TIMEOUT_MS = 6000;
 const MAX_ATTEMPTS = 3;
 const RETRY_DELAY_MS = 800;
 
+const WATCHDOG_TIMEOUT_MS = 20000; // หน้าเว็บต้องตอบภายในเท่านี้ ไม่งั้นถือว่าค้าง
+const HEARTBEAT_MS = 60 * 60 * 1000; // log บอกว่ายังทำงานอยู่ ชั่วโมงละครั้ง (ดูย้อนหลังได้ว่าดับไปตอนไหน)
+const CLOCK_WAIT_MS = 2 * 60 * 1000; // รอนาฬิกาตรงหลังบูตได้นานสุดเท่านี้
+
 const log = (...a) => console.log(new Date().toLocaleString('th-TH'), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -83,7 +87,32 @@ async function probe(ip, port) {
   });
 }
 
+/**
+ * Pi ไม่มีถ่านนาฬิกา หลังไฟดับเวลาจะย้อนไปค่าที่จำไว้ล่าสุดจนกว่าจะต่อเน็ตได้
+ * ระบบจองใบกันพิมพ์ซ้ำในเว็บ (printLease) ใช้นาฬิกาเครื่อง — เวลาผิดอาจทำให้แย่งใบกับเครื่องอื่นผิดจังหวะ
+ * จึงรอให้นาฬิกาตรงก่อน (สูงสุด 2 นาที) ถ้ายังไม่ตรงก็เริ่มทำงานต่อ ดีกว่าไม่พิมพ์เลย
+ */
+async function waitForClockSync() {
+  const { execFileSync } = require('child_process');
+  const synced = () => {
+    try {
+      return execFileSync('timedatectl', ['show', '-p', 'NTPSynchronized', '--value'], { encoding: 'utf8' }).trim() === 'yes';
+    } catch {
+      return true; // ไม่มีคำสั่ง timedatectl (เช่นทดสอบบนคอม) — ข้าม
+    }
+  };
+  const until = Date.now() + CLOCK_WAIT_MS;
+  if (synced()) return;
+  log('รอนาฬิกาเครื่องตรงกับอินเทอร์เน็ต...');
+  while (Date.now() < until) {
+    await sleep(5000);
+    if (synced()) { log('นาฬิกาตรงแล้ว'); return; }
+  }
+  log('⚠️ นาฬิกายังไม่ตรงหลังรอ 2 นาที — เริ่มทำงานต่อ (เช็คเน็ตร้าน)');
+}
+
 async function main() {
+  if (!SETUP) await waitForClockSync();
   log(SETUP ? '== โหมดตั้งค่า (login) ==' : '== เริ่ม Print Station ==', CASHIER_URL);
   const browser = await puppeteer.launch({
     executablePath: findChromium(),
@@ -135,7 +164,21 @@ async function main() {
   log('เปิดหน้า Cashier แล้ว — รอคิวพิมพ์');
 
   const startedAt = Date.now();
+  let lastBeat = Date.now();
   setInterval(async () => {
+    // หน้าเว็บค้าง (JS ไม่ตอบ) = คิวพิมพ์ไม่เดินแต่โปรแกรมยังดูเหมือนปกติ → ออกให้ systemd เปิดใหม่
+    const alive = await Promise.race([
+      page.evaluate(() => document.readyState).then(() => true).catch(() => false),
+      sleep(WATCHDOG_TIMEOUT_MS).then(() => false),
+    ]);
+    if (!alive) {
+      log(`⚠️ หน้าเว็บไม่ตอบเกิน ${WATCHDOG_TIMEOUT_MS / 1000} วิ — รีสตาร์ทโปรแกรม`);
+      process.exit(1);
+    }
+    if (Date.now() - lastBeat >= HEARTBEAT_MS) {
+      lastBeat = Date.now();
+      log('ยังทำงานอยู่ — รอคิวพิมพ์');
+    }
     const url = page.url();
     if (!url.includes('/cashier')) {
       log(`⚠️ หลุดจากหน้า Cashier (${url}) — ต้อง login ใหม่: node print-station.js setup`);
@@ -149,4 +192,7 @@ async function main() {
   }, 60 * 1000);
 }
 
-main().catch((e) => { log('เริ่มไม่ได้:', e); process.exit(1); });
+if (require.main === module) {
+  main().catch((e) => { log('เริ่มไม่ได้:', e); process.exit(1); });
+}
+module.exports = { printRaw, probe };
