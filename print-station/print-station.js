@@ -231,6 +231,16 @@ async function main() {
       lastBeat = Date.now();
       log('ยังทำงานอยู่ — รอคิวพิมพ์');
     }
+    // แอปพังจนขึ้นจอ "ระบบขัดข้องชั่วคราว" (เช่น Firestore INTERNAL ASSERTION FAILED)
+    // หน้าเว็บยังตอบ watchdog ได้ แต่คิวพิมพ์หยุดเดิน → โหลดหน้าใหม่ให้เอง
+    const crashed = await page
+      .evaluate(() => !!document.body && document.body.innerText.includes('ระบบขัดข้องชั่วคราว'))
+      .catch(() => false);
+    if (crashed) {
+      log('⚠️ หน้าเว็บขึ้น "ระบบขัดข้องชั่วคราว" — โหลดหน้าใหม่');
+      notify('crash-screen', '⚠️ หน้า Cashier ขึ้น "ระบบขัดข้องชั่วคราว" Pi โหลดหน้าใหม่ให้แล้ว').catch(() => {});
+      await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    }
     const url = page.url();
     if (!url.includes('/cashier')) {
       log(`⚠️ หลุดจากหน้า Cashier (${url}) — ต้อง login ใหม่: node print-station.js setup`);
