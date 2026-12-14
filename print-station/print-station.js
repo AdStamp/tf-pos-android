@@ -200,6 +200,10 @@ async function main() {
   await page.evaluateOnNewDocument((name) => {
     try { if (!localStorage.getItem('tfpos_device_name')) localStorage.setItem('tfpos_device_name', name); } catch {}
   }, config.deviceName || 'Raspberry Pi');
+  // Pi เป็นเครื่องพิมพ์หลัก (หยิบใบใหม่ทันที) ถ้ายังไม่เคยตั้ง · เครื่องอื่นตั้งเป็นสำรองที่หน้า Cashier ของเครื่องนั้น
+  await page.evaluateOnNewDocument((role) => {
+    try { if (!localStorage.getItem('tfpos_print_role')) localStorage.setItem('tfpos_print_role', role); } catch {}
+  }, config.printRole === 'backup' ? 'backup' : 'main');
 
   page.on('console', (m) => {
     if (m.type() === 'error') log('[เว็บ error]', m.text());
