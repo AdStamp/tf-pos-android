@@ -193,6 +193,11 @@ async function main() {
       isAvailable: () => true,
     };
   });
+  // ชื่อเครื่องที่โชว์ในแท็บครัวว่าใบนี้ใครพิมพ์ (TF-POS สาขา claude/device-print-log)
+  // ใส่เฉพาะตอนยังไม่มีชื่อ — ถ้าเคยตั้งชื่อในหน้า Cashier ของ Pi แล้วจะไม่ทับ
+  await page.evaluateOnNewDocument((name) => {
+    try { if (!localStorage.getItem('tfpos_device_name')) localStorage.setItem('tfpos_device_name', name); } catch {}
+  }, config.deviceName || 'Raspberry Pi');
 
   page.on('console', (m) => {
     if (m.type() === 'error') log('[เว็บ error]', m.text());
