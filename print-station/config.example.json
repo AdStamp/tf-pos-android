@@ -1,5 +1,10 @@
 {
   "storeId": "ใส่-Store-ID-ของร้าน",
+  "shopName": "ชื่อร้าน (โชว์ในข้อความแจ้งเตือน)",
   "baseUrl": "https://tf-pos.web.app",
-  "dailyRestartHour": 4
+  "dailyRestartHour": 4,
+  "telegramBotToken": "",
+  "telegramChatId": "",
+  "lineChannelToken": "",
+  "lineUserId": ""
 }

@@ -35,6 +35,54 @@ const CLOCK_WAIT_MS = 2 * 60 * 1000; // รอนาฬิกาตรงหล�
 const log = (...a) => console.log(new Date().toLocaleString('th-TH'), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/**
+ * แจ้งเตือนเข้ามือถือเจ้าของร้าน (ไม่ตั้งก็ได้ — ไม่มีค่าใน config = ไม่ส่ง)
+ * รองรับ Telegram (`telegramBotToken` + `telegramChatId`) และ LINE Messaging API (`lineChannelToken` + `lineUserId`)
+ * เรื่องเดียวกันส่งซ้ำไม่เกิน 1 ครั้งต่อ ALERT_COOLDOWN_MS กันมือถือเด้งรัว
+ */
+const ALERT_COOLDOWN_MS = 15 * 60 * 1000;
+const lastAlertAt = new Map();
+const SHOP_LABEL = config.shopName || STORE_ID;
+
+async function notify(key, text, { force = false } = {}) {
+  const now = Date.now();
+  if (!force && now - (lastAlertAt.get(key) || 0) < ALERT_COOLDOWN_MS) return false;
+  lastAlertAt.set(key, now);
+  const msg = `🖨️ ${SHOP_LABEL}: ${text}`;
+  const jobs = [];
+  if (config.telegramBotToken && config.telegramChatId) {
+    jobs.push(fetch(`https://api.telegram.org/bot${config.telegramBotToken}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: config.telegramChatId, text: msg }),
+    }));
+  }
+  if (config.lineChannelToken && config.lineUserId) {
+    jobs.push(fetch('https://api.line.me/v2/bot/message/push', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.lineChannelToken}` },
+      body: JSON.stringify({ to: config.lineUserId, messages: [{ type: 'text', text: msg }] }),
+    }));
+  }
+  if (jobs.length === 0) return false;
+  const results = await Promise.allSettled(jobs.map((j) => Promise.race([j, sleep(8000).then(() => { throw new Error('timeout'); })])));
+  let sent = false;
+  for (const r of results) {
+    if (r.status === 'fulfilled' && r.value.ok) sent = true;
+    else log('ส่งแจ้งเตือนไม่ได้:', r.status === 'fulfilled' ? `HTTP ${r.value.status}` : r.reason?.message);
+  }
+  return sent;
+}
+
+/** แจ้งเตือนแล้วค่อยออก ให้ systemd เปิดใหม่ — รอส่งไม่เกิน 8 วิ */
+async function alertAndExit(key, text, code = 1) {
+  log(text);
+  await notify(key, text).catch(() => {});
+  process.exit(code);
+}
+
+const SCHEDULED_FLAG = path.join(DIR, '.scheduled-restart');
+
 function findChromium() {
   if (config.chromiumPath) return config.chromiumPath;
   for (const p of ['/usr/bin/chromium', '/usr/bin/chromium-browser']) {
@@ -74,6 +122,7 @@ async function printRaw(ip, port, b64) {
       if (i < MAX_ATTEMPTS) await sleep(RETRY_DELAY_MS);
     }
   }
+  notify(`print:${ip}`, `⚠️ ส่งงานไปเครื่องพิมพ์ ${ip} ไม่ได้ (${last}) — เช็คว่าเครื่องพิมพ์เปิดอยู่และกระดาษไม่หมด`).catch(() => {});
   return `ERR:${last}`;
 }
 
@@ -109,6 +158,7 @@ async function waitForClockSync() {
     if (synced()) { log('นาฬิกาตรงแล้ว'); return; }
   }
   log('⚠️ นาฬิกายังไม่ตรงหลังรอ 2 นาที — เริ่มทำงานต่อ (เช็คเน็ตร้าน)');
+  notify('clock', '⚠️ นาฬิกา Pi ยังไม่ตรงหลังเปิดเครื่อง — เน็ตร้านอาจมีปัญหา').catch(() => {});
 }
 
 async function main() {
@@ -157,11 +207,14 @@ async function main() {
   }
 
   // หน้าเว็บค้าง/พัง → ออกจากโปรแกรม ให้ systemd เปิดใหม่เอง
-  page.on('error', (e) => { log('หน้าเว็บพัง:', e.message); process.exit(1); });
-  browser.on('disconnected', () => { log('Chromium ปิดไป'); process.exit(1); });
+  page.on('error', (e) => { alertAndExit('crash', `หน้าเว็บพัง (${e.message}) — กำลังเปิดใหม่เอง`); });
+  browser.on('disconnected', () => { alertAndExit('crash', 'Chromium ปิดไป — กำลังเปิดใหม่เอง'); });
 
   await page.goto(CASHIER_URL, { waitUntil: 'domcontentloaded', timeout: 60000 });
   log('เปิดหน้า Cashier แล้ว — รอคิวพิมพ์');
+  // รีสตาร์ทตามเวลา (ตี 4) ไม่ต้องแจ้ง · เปิดเองหลังไฟดับ/ค้าง = แจ้ง จะได้รู้ว่าเครื่องกลับมาแล้ว
+  if (fs.existsSync(SCHEDULED_FLAG)) fs.rmSync(SCHEDULED_FLAG, { force: true });
+  else notify('start', '✅ Pi เปิดหน้า Cashier แล้ว พร้อมพิมพ์', { force: true }).catch(() => {});
 
   const startedAt = Date.now();
   let lastBeat = Date.now();
@@ -172,8 +225,7 @@ async function main() {
       sleep(WATCHDOG_TIMEOUT_MS).then(() => false),
     ]);
     if (!alive) {
-      log(`⚠️ หน้าเว็บไม่ตอบเกิน ${WATCHDOG_TIMEOUT_MS / 1000} วิ — รีสตาร์ทโปรแกรม`);
-      process.exit(1);
+      await alertAndExit('watchdog', `⚠️ หน้าเว็บไม่ตอบเกิน ${WATCHDOG_TIMEOUT_MS / 1000} วิ — รีสตาร์ทโปรแกรมเอง`);
     }
     if (Date.now() - lastBeat >= HEARTBEAT_MS) {
       lastBeat = Date.now();
@@ -182,17 +234,24 @@ async function main() {
     const url = page.url();
     if (!url.includes('/cashier')) {
       log(`⚠️ หลุดจากหน้า Cashier (${url}) — ต้อง login ใหม่: node print-station.js setup`);
+      notify('logout', '❌ Pi หลุด login ร้าน ไม่พิมพ์แล้ว — เข้า Pi Connect → Screen sharing → Terminal → tfpos → ข้อ 4').catch(() => {});
       await page.goto(CASHIER_URL, { waitUntil: 'domcontentloaded' }).catch(() => {});
     }
     const now = new Date();
     if (now.getHours() === RESTART_HOUR && Date.now() - startedAt > 2 * 3600 * 1000) {
       log('รีสตาร์ทประจำวัน');
+      fs.writeFileSync(SCHEDULED_FLAG, String(Date.now()));
       process.exit(0);
     }
   }, 60 * 1000);
 }
 
 if (require.main === module) {
-  main().catch((e) => { log('เริ่มไม่ได้:', e); process.exit(1); });
+  if (process.argv[2] === 'test-alert') {
+    notify('test', 'ทดสอบแจ้งเตือน — ถ้าเห็นข้อความนี้ แปลว่าตั้งค่าถูกแล้ว', { force: true })
+      .then((ok) => { log(ok ? '✅ ส่งแจ้งเตือนแล้ว' : '❌ ส่งไม่ได้ หรือยังไม่ได้ใส่ค่าแจ้งเตือนใน config.json'); process.exit(ok ? 0 : 1); });
+  } else {
+    main().catch((e) => alertAndExit('start-fail', `เริ่มโปรแกรมไม่ได้ (${e.message}) — กำลังลองใหม่เอง`));
+  }
 }
-module.exports = { printRaw, probe };
+module.exports = { printRaw, probe, notify };
