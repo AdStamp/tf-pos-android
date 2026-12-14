@@ -161,6 +161,28 @@ journalctl -u tfpos-print -f
 
 ---
 
+## เข้าไปดูแล Pi ภายหลัง
+
+มี 3 ทาง เลือกตามสถานการณ์:
+
+| ทาง | ใช้ตอนไหน | วิธี |
+|---|---|---|
+| **Raspberry Pi Connect** (แนะนำ) | อยู่ที่ไหนก็ได้ ไม่ต้องอยู่ร้าน | เปิด connect.raspberrypi.com ในเบราว์เซอร์ → login → เลือกเครื่อง `tfpos-print` → **Remote shell** (หน้าต่างคำสั่ง) หรือ **Screen sharing** (เห็นหน้าจอ Pi) |
+| **SSH** | อยู่ร้าน ใช้ WiFi ร้านเดียวกับ Pi | Command Prompt / Terminal → `ssh pi@tfpos-print.local` |
+| **ต่อจอ + คีย์บอร์ด** | เน็ตร้านล่มหรือเข้า 2 ทางแรกไม่ได้ | เสียบจอด้วยสาย micro-HDMI แล้วเปิดโปรแกรม Terminal |
+
+เข้าได้แล้วพิมพ์ `tfpos` แล้วกด Enter จะได้เมนูนี้ เลือกเลขได้เลย ไม่ต้องจำคำสั่ง:
+
+```
+ 1) ดูสถานะ              6) เช็คว่าต่อถึงเครื่องพิมพ์ไหม
+ 2) ดู log สด            7) อัปเดตโปรแกรมจาก GitHub
+ 3) รีสตาร์ทโปรแกรมพิมพ์    8) รีสตาร์ท Pi ทั้งเครื่อง
+ 4) login ร้านใหม่         9) ปิด Pi (ก่อนถอดปลั๊ก)
+ 5) เปลี่ยน Store ID       0) ออก
+```
+
+> ข้อ 4 ต้องเห็นหน้าจอ Pi — ใช้ Screen sharing แล้วเปิด Terminal บนจอ Pi ก่อนพิมพ์ `tfpos`
+
 ## คำสั่งที่ใช้บ่อย
 
 | อยากทำอะไร | คำสั่ง |
@@ -199,5 +221,6 @@ journalctl -u tfpos-print -f
 |---|---|
 | `print-station.js` | ตัวโปรแกรม: เปิด Chromium + สร้าง `window.AndroidPrint` + ส่ง TCP |
 | `install.sh` | ติดตั้งทุกอย่าง + ตั้งให้เปิดเองตอนบูต |
+| `tfpos-menu.sh` | เมนูดูแลเครื่อง (คำสั่ง `tfpos`) |
 | `tfpos-print.service` | ไฟล์ systemd (install.sh จัดการให้) |
 | `config.example.json` | ตัวอย่างไฟล์ตั้งค่า |
