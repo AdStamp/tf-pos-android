@@ -52,6 +52,13 @@ class PrintBridge(private val webView: WebView) {
     fun isAvailable(): Boolean = true
 
     /**
+     * เลขเวอร์ชันของแอป (versionCode) ให้หน้าเว็บเช็คได้
+     * หน้า Cashier ใช้เลขนี้ปิดกั้นแอปรุ่นเก่าไม่ให้แตะคิวพิมพ์
+     */
+    @JavascriptInterface
+    fun appVersion(): Int = BuildConfig.VERSION_CODE
+
+    /**
      * Printers on WiFi drop into power-save and refuse the first connection.
      * Retrying is what makes this reliable in the shop.
      */

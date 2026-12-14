@@ -204,6 +204,9 @@ class MainActivity : AppCompatActivity() {
     /** Resume where the shift left off instead of re-entering the store id every launch. */
     override fun onPause() {
         super.onPause()
+        // พับแอปไปอยู่เบื้องหลังแล้ว ให้หน้าเว็บรู้ว่าถูกซ่อน (visibilityState = hidden)
+        // หน้า Cashier จะหยุดจองคิวพิมพ์ เครื่องอื่นที่เปิดอยู่จะได้พิมพ์แทน
+        webView.onPause()
         val url = webView.url
         // ห้ามจำหน้าพิมพ์เป็นจุดกลับมาทำงานต่อ — เผื่อหน้านี้ไปโผล่บน WebView หลักได้อีกในอนาคต
         // จะได้ไม่ล็อกตัวเองจนต้องลบแอปทิ้งเหมือนที่เคยเจอ
@@ -211,6 +214,11 @@ class MainActivity : AppCompatActivity() {
             getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .edit().putString(KEY_LAST_URL, url).apply()
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
     }
 
     override fun onDestroy() {
