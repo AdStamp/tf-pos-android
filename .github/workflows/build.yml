@@ -21,6 +21,9 @@ jobs:
           java-version: '17'
 
       - uses: android-actions/setup-android@v3
+        with:
+          # ค่าเริ่มต้นจะติดตั้งแพ็กเกจ 'tools' ที่ถูกถอดไปแล้ว ทำให้สร้างแอปไม่ผ่าน
+          packages: 'platform-tools'
 
       - uses: gradle/actions/setup-gradle@v4
         with:
