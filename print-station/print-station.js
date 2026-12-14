@@ -191,6 +191,8 @@ async function main() {
       printRaw: (callId, ip, port, b64) => { reply(callId, window.__tfposPrintRaw(ip, port, b64)); },
       probe: (callId, ip, port) => { reply(callId, window.__tfposProbe(ip, port)); },
       isAvailable: () => true,
+      // หน้า Cashier รับเฉพาะแอป 1.3 ขึ้นไป (versionCode 4) — Pi ทำตัวเป็นแอปเวอร์ชันนั้น
+      appVersion: () => 4,
     };
   });
   // ชื่อเครื่องที่โชว์ในแท็บครัวว่าใบนี้ใครพิมพ์ (TF-POS สาขา claude/device-print-log)
